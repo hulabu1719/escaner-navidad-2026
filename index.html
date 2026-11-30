@@ -1,1 +1,0 @@
-# escaner-navidad-2026
