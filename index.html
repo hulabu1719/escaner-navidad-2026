@@ -1,0 +1,285 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Control de acceso - Cena de Navidad</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f4f4;
+      margin: 0;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .contenedor {
+      max-width: 480px;
+      margin: auto;
+      background: white;
+      padding: 22px;
+      border-radius: 14px;
+      box-shadow: 0 2px 10px #0002;
+    }
+
+    h1 {
+      font-size: 23px;
+      color: #333;
+    }
+
+    p {
+      color: #555;
+    }
+
+    input, button {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 14px;
+      margin-top: 12px;
+      font-size: 16px;
+      border-radius: 8px;
+    }
+
+    input {
+      border: 1px solid #ccc;
+    }
+
+    button {
+      border: none;
+      background: #176b3a;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      background: #999;
+    }
+
+    #reader {
+      width: 100%;
+      margin-top: 20px;
+    }
+
+    #resultado {
+      white-space: pre-line;
+      padding: 18px;
+      margin-top: 18px;
+      border-radius: 10px;
+      font-weight: bold;
+      display: none;
+    }
+
+    .correcto {
+      background: #d9f2df;
+      color: #176b3a;
+    }
+
+    .error {
+      background: #f8dddd;
+      color: #a00000;
+    }
+
+    #siguiente {
+      display: none;
+      background: #333;
+    }
+
+    #envio {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      border: 0;
+      left: -10000px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="contenedor">
+
+  <h1>🎄 Cena de Navidad 2026</h1>
+  <p>Falla Pío XI Fontanares</p>
+  <p><b>Control de acceso</b></p>
+
+  <input
+    type="text"
+    id="encargado"
+    placeholder="Nombre del encargado"
+  >
+
+  <input
+    type="password"
+    id="clave"
+    placeholder="Contraseña del panel"
+  >
+
+  <button id="iniciar" onclick="iniciarEscaner()">
+    ABRIR CÁMARA
+  </button>
+
+  <div id="reader"></div>
+
+  <div id="resultado"></div>
+
+  <button id="siguiente" onclick="siguienteEscaneo()">
+    ESCANEAR SIGUIENTE PERSONA
+  </button>
+
+</div>
+
+<iframe name="envio" id="envio"></iframe>
+
+<form
+  id="formulario"
+  method="POST"
+  target="envio"
+  action="https://script.google.com/macros/s/AKfycbzABGtI4nef92qMoyCMjXiHIsX2o3w3PENHpenL1mhhzdqat2DB2WW4SEdXrTW8MXrgfA/exec"
+>
+  <input name="token" id="tokenEnviar">
+  <input name="encargado" id="encargadoEnviar">
+  <input name="clave" id="claveEnviar">
+</form>
+
+<script>
+
+let escaner = null;
+let procesando = false;
+let temporizador = null;
+
+function mostrar(mensaje, correcto) {
+  const resultado = document.getElementById('resultado');
+
+  resultado.textContent = mensaje;
+  resultado.className = correcto ? 'correcto' : 'error';
+  resultado.style.display = 'block';
+}
+
+async function iniciarEscaner() {
+
+  const encargado = document.getElementById('encargado').value.trim();
+  const clave = document.getElementById('clave').value;
+
+  if (!encargado || !clave) {
+    mostrar('Introduce el nombre del encargado y la contraseña.', false);
+    return;
+  }
+
+  document.getElementById('iniciar').style.display = 'none';
+  document.getElementById('resultado').style.display = 'none';
+  document.getElementById('siguiente').style.display = 'none';
+
+  procesando = false;
+  escaner = new Html5Qrcode('reader');
+
+  try {
+
+    await escaner.start(
+      { facingMode: 'environment' },
+      {
+        fps: 10,
+        qrbox: { width: 230, height: 230 }
+      },
+
+      async function(token) {
+
+        if (procesando) return;
+
+        procesando = true;
+
+        try {
+          await escaner.stop();
+          await escaner.clear();
+        } catch(e) {}
+
+        mostrar('Comprobando entrada...', true);
+
+        document.getElementById('tokenEnviar').value = token;
+        document.getElementById('encargadoEnviar').value = encargado;
+        document.getElementById('claveEnviar').value = clave;
+
+        if (temporizador) clearTimeout(temporizador);
+
+        temporizador = setTimeout(function() {
+          mostrar(
+            'No se ha recibido respuesta del servidor. Comprueba la conexión antes de continuar.',
+            false
+          );
+
+          document.getElementById('siguiente').style.display = 'block';
+
+        }, 15000);
+
+        document.getElementById('formulario').submit();
+      },
+
+      function(error) {}
+
+    );
+
+  } catch(e) {
+
+    mostrar('No se pudo abrir la cámara: ' + e, false);
+
+    document.getElementById('iniciar').style.display = 'block';
+  }
+}
+
+
+window.addEventListener('message', function(event) {
+
+  if (!event.data || event.data.tipo !== 'ENTRADA_RESULTADO') {
+    return;
+  }
+
+  if (temporizador) {
+    clearTimeout(temporizador);
+    temporizador = null;
+  }
+
+  if (event.data.correcto) {
+
+    mostrar(
+      'ENTRADA CONFIRMADA\n\n' +
+      event.data.nombre +
+      '\n\n' +
+      event.data.mensaje,
+      true
+    );
+
+  } else {
+
+    mostrar(event.data.mensaje, false);
+
+  }
+
+  document.getElementById('siguiente').style.display = 'block';
+
+});
+
+
+async function siguienteEscaneo() {
+
+  if (temporizador) {
+    clearTimeout(temporizador);
+    temporizador = null;
+  }
+
+  procesando = false;
+
+  document.getElementById('resultado').style.display = 'none';
+  document.getElementById('siguiente').style.display = 'none';
+  document.getElementById('iniciar').style.display = 'block';
+
+  await iniciarEscaner();
+}
+
+</script>
+
+</body>
+</html>
